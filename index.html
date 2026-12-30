@@ -254,6 +254,7 @@ table.t small{color:var(--muted);font-size:12px}
 .chip::before{content:"○";margin-left:7px;color:var(--teal)}
 .chip[aria-pressed="true"]{background:var(--teal-soft);border-color:var(--teal);font-weight:600}
 .chip[aria-pressed="true"]::before{content:"✓"}
+.extra{display:block;margin:10px 0 4px}.extra span{display:block;font-size:13.5px;font-weight:600;color:var(--teal);margin-bottom:4px}.extra textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px dashed var(--teal);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;background:var(--surface);color:inherit}
 .pick-bar{position:sticky;bottom:0;background:var(--surface);padding:10px 0 4px;margin-top:14px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media print{#v-pick{display:none!important}}
 </style>
@@ -349,7 +350,7 @@ setTimeout(function(){var c=document.getElementById("gate-c");if(c)c.focus()},50
 
     <div class="panel" id="v-pick" hidden>
       <h2>اختيار محتوى التقرير</h2>
-      <p class="hint">هذه كل النقاط المقترحة من الرصد. اضغطي على أي نقطة لتحديدها أو إلغائها، ثم اضغطي «إنشاء التقرير». النقاط المحددة مسبقًا هي الاقتراح الافتراضي.</p>
+      <p class="hint">هذه كل النقاط المقترحة من الرصد. اضغطي على أي نقطة لتحديدها أو إلغائها، ثم اضغطي «إنشاء التقرير». النقاط المحددة مسبقًا هي الاقتراح الافتراضي، وتحت كل قسم مساحة تكتبين فيها نقاطك الخاصة.</p>
       <div id="v-pick-body"></div>
       <div class="pick-bar">
         <button class="btn primary" id="v-pick-ok">إنشاء التقرير بالنقاط المختارة</button>
@@ -950,19 +951,20 @@ $("#v-stop").addEventListener("click",()=>vCtl&&vCtl.abort());
 let vPick=null;
 function openPicker(r){
   const A=r.all; const defS=new Set(r.strengths), defI=new Set(r.improvements), defR=new Set(r.recommendations), defG=new Set(r.gapPlan.map(g=>g.element));
-  vPick={r, sec:[
+  vPick={r, extra:{strengths:"",improvements:"",recommendations:""}, sec:[
     {key:"strengths", title:"جوانب القوة", items:A.strengths, sel:A.strengths.map(x=>defS.has(x))},
     {key:"improvements", title:"جوانب تحتاج إلى تطوير", items:A.improvements, sel:A.improvements.map(x=>defI.has(x))},
     {key:"recommendations", title:"التوصيات", items:A.recommendations, sel:A.recommendations.map(x=>defR.has(x))},
     {key:"gaps", title:"عناصر خطة تحسين فجوة الأداء", items:A.gaps.map(g=>g.element+" — المستوى الحالي "+g.level+" ("+SCALE[g.level]+")"), sel:A.gaps.map(g=>defG.has(g.element))}
-  ].filter(s=>s.items.length)};
+  ].filter(s=>s.items.length || s.key!=="gaps")};
   drawPicker(); $("#v-pick").hidden=false; $("#v-pick").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function drawPicker(){
   let tot=0, on=0;
   $("#v-pick-body").innerHTML = vPick.sec.map((s,si)=>{ const n=s.sel.filter(Boolean).length; tot+=s.items.length; on+=n;
     return '<h3>'+s.title+' <span class="cnt">('+n+' من '+s.items.length+')</span><button type="button" data-all="'+si+'">تحديد الكل</button><button type="button" data-none="'+si+'">إلغاء الكل</button></h3><div class="chips">'
-      + s.items.map((t,i)=>'<button type="button" class="chip" data-s="'+si+'" data-i="'+i+'" aria-pressed="'+(s.sel[i]?"true":"false")+'">'+esc(t)+'</button>').join("")+'</div>'; }).join("");
+      + s.items.map((t,i)=>'<button type="button" class="chip" data-s="'+si+'" data-i="'+i+'" aria-pressed="'+(s.sel[i]?"true":"false")+'">'+esc(t)+'</button>').join("")+'</div>'
+      + (s.key==="gaps"?"":'<label class="extra"><span>نقاط تضيفينها بنفسك في «'+s.title+'» — كل سطر نقطة</span><textarea data-extra="'+s.key+'" rows="2" placeholder="اكتبي هنا ما تريدين إضافته إلى التقرير…">'+esc(vPick.extra[s.key]||"")+'</textarea></label>'); }).join("");
   $("#v-pick-sum").textContent = "المحدد: "+on+" من "+tot+" نقطة";
 }
 document.addEventListener("click",ev=>{
@@ -974,11 +976,12 @@ document.addEventListener("click",ev=>{
 });
 function pickedReport(){
   const r=vPick.r, out=Object.assign({},r), get=k=>vPick.sec.find(s=>s.key===k);
-  ["strengths","improvements","recommendations"].forEach(k=>{ const s=get(k); out[k]= s? s.items.filter((_,i)=>s.sel[i]) : []; });
+  ["strengths","improvements","recommendations"].forEach(k=>{ const s=get(k); const add=(vPick.extra[k]||"").split(/\n+/).map(x=>x.trim()).filter(Boolean); out[k]= (s? s.items.filter((_,i)=>s.sel[i]) : []).concat(add); });
   const g=get("gaps"); out.gapPlan = g? r.all.gaps.filter((_,i)=>g.sel[i]) : [];
   out.followUp = out.gapPlan.length ? "زيارة متابعة خلال أربعة أسابيع للتحقق من تنفيذ خطة تحسين الفجوة واستكمال الشواهد." : "متابعة استكمال الشواهد المشار إليها في الزيارة القادمة.";
   return out;
 }
+document.addEventListener("input",ev=>{ const t=ev.target.closest("#v-pick-body textarea[data-extra]"); if(t&&vPick) vPick.extra[t.dataset.extra]=t.value; });
 $("#v-pick-ok").addEventListener("click",()=>{
   if(!vPick) return;
   vBody = reportHTML(pickedReport()); renderVisitSheet(); $("#v-pick").hidden=true;
